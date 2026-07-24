@@ -36,6 +36,7 @@ export interface AppSettings {
   advanceTotalInstallments: number;
   advanceStartPeriod: string;
   transitionFeb26Imported?: boolean;
+  paidPreJun2026Imported?: boolean;
   categoriesConfig?: Record<TaskCategory, CategoryConfig>;
 }
 
@@ -68,6 +69,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   advanceTotalInstallments: 1,
   advanceStartPeriod: '',
   transitionFeb26Imported: false,
+  paidPreJun2026Imported: false,
   categoriesConfig: {
     'Control X': { rate: 18342, type: 'hourly' },
     'Franco': { rate: 18342, type: 'hourly' }

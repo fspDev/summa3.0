@@ -10,7 +10,7 @@ import { auth } from './firebase';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import {
   Settings as SettingsIcon, Loader2, LogOut, Plus, Trash2,
-  Tag, Check, Clock, Search, List, LayoutGrid,
+  Tag, Check, Clock, Search, List, LayoutGrid, Wallet,
   ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { db } from './db';
@@ -51,13 +51,14 @@ function App() {
   const [filterTerm, setFilterTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<'all' | 'Control X' | 'Franco'>('all');
   const [groupMode, setGroupMode] = useState<'none' | 'date' | 'code' | 'category'>('none');
+  const [showAllPending, setShowAllPending] = useState(false);
   const [selectedTasks, setSelectedTasks] = useState<Record<string, { date: string; profit: number }>>({});
   const [newTaskCode, setNewTaskCode] = useState('');
   const [newTaskHours, setNewTaskHours] = useState('');
   const [newTaskCustomRate, setNewTaskCustomRate] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState<'Control X' | 'Franco'>('Control X');
 
-  useEffect(() => { setSelectedTasks({}); }, [selectedDate, filterTerm, filterCategory, groupMode]);
+  useEffect(() => { setSelectedTasks({}); }, [selectedDate, filterTerm, filterCategory, groupMode, showAllPending]);
 
   useEffect(() => {
     return onAuthStateChanged(auth, u => { setUser(u); setAuthLoading(false); });
@@ -88,6 +89,8 @@ function App() {
       storedPeriodStates.forEach(ps => { sm[ps.id] = ps; });
       setPeriodStates(sm);
 
+      let latest: Record<string, WorkDay> = pe;
+
       if (!cs.transitionFeb26Imported) {
         const raw = [
           { code: "WKLO 108.118", mins: 75 }, { code: "WKLO 109.119", mins: 30 }, { code: "WKLO 120", mins: 20 },
@@ -114,6 +117,25 @@ function App() {
         await db.saveSettings(us);
         setSettings(us);
         setEntries(ne);
+        latest = ne;
+      }
+
+      // One-time: mark every task dated before 2026-06-01 as paid
+      if (!cs.paidPreJun2026Imported) {
+        const changed: WorkDay[] = [];
+        Object.keys(latest).forEach(ds => {
+          if (ds >= '2026-06-01') return;
+          const e = latest[ds];
+          if (!e.tasks?.some(t => !t.isPaid)) return;
+          const ue = { ...e, tasks: e.tasks.map(t => t.isPaid ? t : { ...t, isPaid: true }) };
+          latest[ds] = ue;
+          changed.push(ue);
+        });
+        for (const ue of changed) await db.saveEntry(ue);
+        const us = { ...cs, transitionFeb26Imported: true, paidPreJun2026Imported: true };
+        await db.saveSettings(us);
+        setSettings(us);
+        if (changed.length) setEntries(p => ({ ...p, ...Object.fromEntries(changed.map(e => [e.date, e])) }));
       }
     };
     load();
@@ -151,8 +173,9 @@ function App() {
     let list: { date: string; task: DayTask }[] = [];
     Object.keys(entries).sort().forEach(ds => {
       const d = new Date(ds + 'T12:00:00');
-      if (d.getMonth() !== selectedDate.getMonth() || d.getFullYear() !== selectedDate.getFullYear()) return;
+      if (!showAllPending && (d.getMonth() !== selectedDate.getMonth() || d.getFullYear() !== selectedDate.getFullYear())) return;
       (entries[ds].tasks || []).forEach(t => {
+        if (showAllPending && t.isPaid) return;
         if (t.code.toLowerCase().includes(filterTerm.toLowerCase()) && (filterCategory === 'all' || t.category === filterCategory))
           list.push({ date: ds, task: t });
       });
@@ -165,7 +188,7 @@ function App() {
       g[k].push(item);
     });
     return { type: 'grouped' as const, data: g };
-  }, [entries, selectedDate, filterTerm, filterCategory, groupMode]) as
+  }, [entries, selectedDate, filterTerm, filterCategory, groupMode, showAllPending]) as
     { type: 'flat'; data: { date: string; task: DayTask }[] } |
     { type: 'grouped'; data: Record<string, { date: string; task: DayTask }[]> };
 
@@ -203,8 +226,10 @@ function App() {
     for (const [ds, ids] of Object.entries(byDate)) {
       const e = upd[ds];
       if (e?.tasks) {
+        const dd = new Date(ds + 'T12:00:00');
+        const pid = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}`;
         const ut = e.tasks.map(t => ids.includes(t.id) ? { ...t, isPaid: paid } : t);
-        const uh = ut.reduce((s, t) => { const c = getCfg(t.category, periodId); return s + (c.type === 'hourly' ? t.minutes / 60 : 0); }, 0);
+        const uh = ut.reduce((s, t) => { const c = getCfg(t.category, pid); return s + (c.type === 'hourly' ? t.minutes / 60 : 0); }, 0);
         const ue = { ...e, tasks: ut, hours: Math.round(uh * 100) / 100 };
         upd[ds] = ue;
         await db.saveEntry(ue);
@@ -477,10 +502,22 @@ function App() {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <List size={12} style={{ color: S.text3 }} />
-              <p className="section-label">Trabajos del mes</p>
+              <p className="section-label">{showAllPending ? 'Pendientes de cobro' : 'Trabajos del mes'}</p>
             </div>
             {/* Filters */}
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowAllPending(v => !v)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[10px] font-semibold transition-colors"
+                style={{
+                  background: showAllPending ? 'rgba(91,168,173,0.12)' : S.s2,
+                  color: showAllPending ? S.accent : S.text3,
+                  border: `1px solid ${showAllPending ? 'rgba(91,168,173,0.3)' : S.border}`,
+                }}
+                title="Mostrar trabajos sin cobrar de todos los meses"
+              >
+                <Wallet size={11} /> Pendientes
+              </button>
               <div className="relative">
                 <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: S.text3 }} />
                 <input
