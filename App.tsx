@@ -53,10 +53,23 @@ function App() {
   const [groupMode, setGroupMode] = useState<'none' | 'date' | 'code' | 'category'>('none');
   const [showAllPending, setShowAllPending] = useState(false);
   const [selectedTasks, setSelectedTasks] = useState<Record<string, { date: string; profit: number }>>({});
-  const [newTaskCode, setNewTaskCode] = useState('');
+  const [newTaskCode, setNewTaskCode] = useState('TALLER');
   const [newTaskHours, setNewTaskHours] = useState('');
   const [newTaskCustomRate, setNewTaskCustomRate] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState<'Control X' | 'Franco'>('Control X');
+  const [timeStart, setTimeStart] = useState('');
+  const [timeEnd, setTimeEnd] = useState('');
+
+  const CX_CODES = ['TALLER', 'HOME', 'OTRO'] as const;
+
+  const calcDecimalHours = (start: string, end: string): number => {
+    if (!start || !end) return 0;
+    const [sh, sm] = start.split(':').map(Number);
+    const [eh, em] = end.split(':').map(Number);
+    const mins = (eh * 60 + em) - (sh * 60 + sm);
+    if (mins <= 0) return 0;
+    return Math.round((mins / 60) * 100) / 100;
+  };
 
   useEffect(() => { setSelectedTasks({}); }, [selectedDate, filterTerm, filterCategory, groupMode, showAllPending]);
 
@@ -290,7 +303,8 @@ function App() {
       if (!mins) return;
       taskAction(dayModal, 'add', undefined, { code: newTaskCode, minutes: mins, category: newTaskCategory });
     }
-    setNewTaskCode(''); setNewTaskHours(''); setNewTaskCustomRate('');
+    const defaultCode = newTaskCategory === 'Control X' ? 'TALLER' : '';
+    setNewTaskCode(defaultCode); setNewTaskHours(''); setNewTaskCustomRate(''); setTimeStart(''); setTimeEnd('');
   };
 
   const navDay = (dir: number) => {
@@ -352,15 +366,21 @@ function App() {
           <span className="text-[10px]" style={{ color: S.text3 }}>{MONTHS[d.getMonth()].slice(0, 3)}</span>
         </div>
         <div className="pr-3 flex items-center gap-2">
-          <input
-            type="text" value={task.code}
-            onChange={e => {
-              const v = e.target.value.toUpperCase();
-              taskAction(date, 'update', task.id, { code: v, ...(v.toLowerCase().includes('control x') && task.category !== 'Control X' ? { category: 'Control X' } : {}) });
-            }}
-            className="w-full text-xs font-medium"
-            style={{ background: 'transparent', border: 'none', color: task.isPaid ? S.text3 : S.text, textDecoration: task.isPaid ? 'line-through' : 'none' }}
-          />
+          {task.category === 'Control X'
+            ? (
+              <select value={CX_CODES.includes(task.code as any) ? task.code : 'OTRO'}
+                onChange={e => taskAction(date, 'update', task.id, { code: e.target.value })}
+                style={{ ...selectStyle, background: 'transparent', border: 'none', fontSize: 12, fontWeight: 500, color: task.isPaid ? S.text3 : S.text }}>
+                {CX_CODES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            ) : (
+              <input type="text" value={task.code}
+                onChange={e => taskAction(date, 'update', task.id, { code: e.target.value.toUpperCase() })}
+                className="w-full text-xs font-medium"
+                style={{ background: 'transparent', border: 'none', color: task.isPaid ? S.text3 : S.text, textDecoration: task.isPaid ? 'line-through' : 'none' }}
+              />
+            )
+          }
           {task.isPaid && <span className="shrink-0 badge badge-green">Pagado</span>}
         </div>
         <div>
@@ -646,11 +666,21 @@ function App() {
                         className="p-1 rounded transition-colors shrink-0"
                         style={{ color: task.isPaid ? S.green : S.text3 }}
                       ><Check size={13} strokeWidth={2.5} /></button>
-                      <input type="text" value={task.code}
-                        onChange={e => { const v = e.target.value.toUpperCase(); taskAction(dayModal, 'update', task.id, { code: v, ...(v.toLowerCase().includes('control x') && task.category !== 'Control X' ? { category: 'Control X' } : {}) }); }}
-                        className="w-full text-sm font-medium"
-                        style={{ background: 'transparent', border: 'none', color: task.isPaid ? S.text3 : S.text, textDecoration: task.isPaid ? 'line-through' : 'none' }}
-                      />
+                      {task.category === 'Control X'
+                        ? (
+                          <select value={CX_CODES.includes(task.code as any) ? task.code : 'OTRO'}
+                            onChange={e => taskAction(dayModal, 'update', task.id, { code: e.target.value })}
+                            style={{ ...selectStyle, background: 'transparent', border: 'none', fontSize: 13, fontWeight: 500, color: task.isPaid ? S.text3 : S.text, textDecoration: task.isPaid ? 'line-through' : 'none', padding: '0 4px' }}>
+                            {CX_CODES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        ) : (
+                          <input type="text" value={task.code}
+                            onChange={e => taskAction(dayModal, 'update', task.id, { code: e.target.value.toUpperCase() })}
+                            className="w-full text-sm font-medium"
+                            style={{ background: 'transparent', border: 'none', color: task.isPaid ? S.text3 : S.text, textDecoration: task.isPaid ? 'line-through' : 'none' }}
+                          />
+                        )
+                      }
                     </div>
                     <select value={task.category} onChange={e => taskAction(dayModal, 'update', task.id, { category: e.target.value as any })} style={selectStyle}>
                       <option value="Control X">Control X</option>
@@ -669,17 +699,64 @@ function App() {
                 );
               })}
 
+              {/* Time calculator — only for hourly categories */}
+              {getCfg(newTaskCategory, periodId).type === 'hourly' && (
+                <div className="flex items-center gap-2 px-4 py-2" style={{ borderBottom: `1px solid ${S.border2}`, background: `${S.s2}40` }}>
+                  <Clock size={11} style={{ color: S.text3, flexShrink: 0 }} />
+                  <input
+                    type="time" value={timeStart}
+                    onChange={e => {
+                      setTimeStart(e.target.value);
+                      const h = calcDecimalHours(e.target.value, timeEnd);
+                      if (h > 0) setNewTaskHours(String(h));
+                    }}
+                    style={{ ...inputStyle, width: 100, fontSize: 11 }}
+                  />
+                  <span className="text-xs" style={{ color: S.text3 }}>→</span>
+                  <input
+                    type="time" value={timeEnd}
+                    onChange={e => {
+                      setTimeEnd(e.target.value);
+                      const h = calcDecimalHours(timeStart, e.target.value);
+                      if (h > 0) setNewTaskHours(String(h));
+                    }}
+                    style={{ ...inputStyle, width: 100, fontSize: 11 }}
+                  />
+                  {calcDecimalHours(timeStart, timeEnd) > 0 && (
+                    <span className="text-xs font-mono font-semibold" style={{ color: S.accent }}>
+                      = {calcDecimalHours(timeStart, timeEnd)}h
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Add row */}
               <div className="grid items-center px-4 py-2" style={{ gridTemplateColumns: '1fr 120px 130px 100px 36px', background: 'rgba(91,168,173,0.03)' }}>
                 <div className="flex items-center gap-2">
                   <Tag size={13} style={{ color: S.text3, flexShrink: 0 }} />
-                  <input type="text" placeholder="Descripción..." value={newTaskCode}
-                    onChange={e => { const v = e.target.value.toUpperCase(); setNewTaskCode(v); if (v.toLowerCase().includes('control x') || v.toLowerCase().includes('viatico')) setNewTaskCategory('Control X'); }}
-                    className="w-full text-sm font-medium"
-                    style={{ background: 'transparent', border: 'none', color: S.text }}
-                  />
+                  {newTaskCategory === 'Control X'
+                    ? (
+                      <select value={newTaskCode} onChange={e => setNewTaskCode(e.target.value)}
+                        style={{ ...selectStyle, background: 'transparent', border: 'none', fontSize: 13, fontWeight: 500, color: S.text, padding: '0 4px' }}>
+                        {CX_CODES.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    ) : (
+                      <input type="text" placeholder="Descripción..." value={newTaskCode}
+                        onChange={e => setNewTaskCode(e.target.value.toUpperCase())}
+                        className="w-full text-sm font-medium"
+                        style={{ background: 'transparent', border: 'none', color: S.text }}
+                      />
+                    )
+                  }
                 </div>
-                <select value={newTaskCategory} onChange={e => setNewTaskCategory(e.target.value as any)} style={selectStyle}>
+                <select value={newTaskCategory}
+                  onChange={e => {
+                    const cat = e.target.value as 'Control X' | 'Franco';
+                    setNewTaskCategory(cat);
+                    setNewTaskCode(cat === 'Control X' ? 'TALLER' : '');
+                    setTimeStart(''); setTimeEnd('');
+                  }}
+                  style={selectStyle}>
                   <option value="Control X">Control X</option>
                   <option value="Franco">Franco</option>
                 </select>
