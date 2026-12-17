@@ -15,6 +15,21 @@ export interface DayTask {
   profit: number;
   category: TaskCategory;
   isPaid?: boolean;
+  /** Hora real de entrada (HH:mm), si se cargó con horario o fichaje */
+  start?: string;
+  /** Hora real de salida (HH:mm) */
+  end?: string;
+  /** Minutos reales trabajados, antes de redondear */
+  rawMinutes?: number;
+  /** Minutos de viáticos ya incluidos en `minutes` (uno por día, no se muestran) */
+  viaticoMinutes?: number;
+}
+
+/** Fichaje abierto: entrada marcada, salida pendiente */
+export interface ActiveClock {
+  /** Momento de la entrada (ISO 8601) */
+  start: string;
+  code: string;
 }
 
 export interface WorkDay {
