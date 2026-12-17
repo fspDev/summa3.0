@@ -18,16 +18,16 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({ summary, isPeriodPai
 
       {/* Total */}
       <div className="card p-5 md:col-span-2 flex flex-col justify-between gap-4">
-        <div className="flex items-start justify-between">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-xs mb-2" style={{ color: '#72727A' }}>Total a cobrar</p>
-            <p className="text-4xl font-bold font-mono" style={{ color: '#E4E4E8' }}>
+            <p className="text-2xl sm:text-4xl font-bold font-mono break-all" style={{ color: '#E4E4E8' }}>
               {formatCurrency(summary.grandTotal)}
             </p>
           </div>
           <button
             onClick={onTogglePaid}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all shrink-0"
             style={isPeriodPaid
               ? { background: 'rgba(62,207,110,0.1)', color: '#3ECF6E', border: '1px solid rgba(62,207,110,0.2)' }
               : { background: '#1C1C20', color: '#72727A', border: '1px solid #26262C' }
@@ -38,7 +38,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({ summary, isPeriodPai
           </button>
         </div>
 
-        <div className="flex items-center gap-6 pt-3" style={{ borderTop: '1px solid #1E1E24' }}>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3" style={{ borderTop: '1px solid #1E1E24' }}>
           <div>
             <p className="text-xs mb-0.5" style={{ color: '#3E3E46' }}>Horas</p>
             <p className="text-sm font-mono font-semibold" style={{ color: '#E4E4E8' }}>

@@ -29,6 +29,8 @@ html, body {
   margin: 0;
   padding: 0;
   -webkit-font-smoothing: antialiased;
+  /* En celular nada debe poder desplazar la página de costado */
+  overflow-x: clip;
 }
 
 /* ── SCROLLBAR ───────────────────────────────────────── */

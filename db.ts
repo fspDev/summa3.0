@@ -1,12 +1,13 @@
-import { WorkDay, AppSettings, PeriodState } from './types';
+import { WorkDay, AppSettings, PeriodState, ActiveClock } from './types';
 import { auth, dbFirestore } from './firebase';
-import { 
-  collection, 
-  doc, 
-  getDocs, 
-  getDoc, 
-  setDoc, 
-  writeBatch 
+import {
+  collection,
+  doc,
+  getDocs,
+  getDoc,
+  setDoc,
+  onSnapshot,
+  writeBatch
 } from 'firebase/firestore';
 
 const getUserId = () => {
@@ -112,6 +113,22 @@ export const db = {
       console.error("Error fetching period states:", e);
       return [];
     }
+  },
+
+  // Fichaje abierto (entrada marcada, sin salida). Vive en settings/clock para
+  // compartirse en tiempo real entre el celular y la PC.
+  watchClock: (cb: (clock: ActiveClock | null) => void): (() => void) => {
+    const uid = getUserId();
+    const ref = doc(dbFirestore, 'users', uid, 'settings', 'clock');
+    return onSnapshot(ref,
+      snap => { const d = snap.data(); cb(d?.start ? { start: d.start, code: d.code || 'TALLER' } : null); },
+      e => console.error('Error watching clock:', e));
+  },
+
+  saveClock: async (clock: ActiveClock | null): Promise<void> => {
+    const uid = getUserId();
+    const ref = doc(dbFirestore, 'users', uid, 'settings', 'clock');
+    await setDoc(ref, clock ? { start: clock.start, code: clock.code } : { start: null, code: null });
   },
 
   // Bulk import for Restore functionality (Modified for Firestore Batch)
